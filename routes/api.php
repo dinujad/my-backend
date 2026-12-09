@@ -36,6 +36,7 @@ $publicRoutes = function () {
 
     Route::get('/seo-settings', [SeoSettingApiController::class, 'show']);
     Route::get('/home-popup', [HomePopupApiController::class, 'show']);
+    Route::get('/christmas-season', [\App\Http\Controllers\Api\ChristmasSeasonApiController::class, 'show']);
 
     Route::post('/checkout', [\App\Http\Controllers\Api\CheckoutApiController::class, 'store']);
 

@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\HomePopupController;
+use App\Http\Controllers\Admin\ChristmasSeasonController;
 use App\Http\Controllers\Admin\SeoController;
 use App\Http\Controllers\Admin\JobApplicationController;
 use App\Http\Controllers\Admin\JobOpeningController;
@@ -101,6 +102,9 @@ Route::middleware(['auth', 'admin.panel'])->prefix('admin')->name('admin.')->gro
 
     Route::get('home-popup', [HomePopupController::class, 'index'])->name('home-popup.index');
     Route::put('home-popup', [HomePopupController::class, 'update'])->name('home-popup.update');
+
+    Route::get('christmas-season', [ChristmasSeasonController::class, 'index'])->name('christmas-season.index');
+    Route::put('christmas-season', [ChristmasSeasonController::class, 'update'])->name('christmas-season.update');
 
     // Quote Requests (writes only — list and detail are view-only above)
 
