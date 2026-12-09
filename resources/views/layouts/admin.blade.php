@@ -85,6 +85,10 @@
                     <i class="bi bi-window-stack text-lg w-6 text-center"></i>
                     <span>Home Popup</span>
                 </a>
+                <a href="{{ route('admin.christmas-season.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ request()->routeIs('admin.christmas-season.*') ? 'bg-brand-red text-white' : 'hover:bg-gray-800 text-gray-300' }}">
+                    <i class="bi bi-snow text-lg w-6 text-center"></i>
+                    <span>Christmas Season</span>
+                </a>
                 @endif
                 @if($canView)
                 <a href="{{ route('admin.reports.index') }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ request()->routeIs('admin.reports.*') ? 'bg-brand-red text-white' : 'hover:bg-gray-800 text-gray-300' }}">
