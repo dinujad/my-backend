@@ -35,6 +35,8 @@ class StoreProductRequest extends FormRequest
             'status' => 'required|in:draft,published,scheduled,private',
             'visibility' => 'required|in:shop_search,shop_only,search_only,hidden',
             'category_id' => 'nullable|exists:categories,id',
+            'category_ids' => 'nullable|array',
+            'category_ids.*' => 'integer|exists:categories,id',
             'brand_id' => 'nullable|exists:brands,id',
             
             'name' => 'required|string|max:255',

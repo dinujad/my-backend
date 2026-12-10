@@ -40,6 +40,7 @@ class CategoryApiController extends Controller
     {
         return [
             'id'              => $c->id,
+            'parent_id'       => $c->parent_id,
             'slug'            => $c->slug,
             'updated_at'      => $c->updated_at?->toIso8601String(),
             'name'            => $c->name,

@@ -14,7 +14,7 @@ class ChristmasSeasonController extends Controller
     public function index(): View
     {
         $categories = Category::query()
-            ->withCount('products')
+            ->withCount('listedProducts as products_count')
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get(['id', 'parent_id', 'name', 'slug', 'is_active']);

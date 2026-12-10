@@ -76,6 +76,49 @@ class Product extends Model
         return $this->belongsTo(Category::class);
     }
 
+    /** Every category the product is listed in (the main category_id included). */
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(Category::class)->withTimestamps();
+    }
+
+    /** Products whose main category, or any extra category, matches. */
+    public function scopeInCategory($query, \Closure $categoryConstraint)
+    {
+        return $query->where(function ($q) use ($categoryConstraint) {
+            $q->whereHas('category', $categoryConstraint)
+                ->orWhereHas('categories', $categoryConstraint);
+        });
+    }
+
+    /**
+     * Save the categories ticked in the admin form. The main category is always kept
+     * in the list; with no main chosen, the first ticked category becomes main.
+     *
+     * @param  int[]  $categoryIds
+     */
+    public function syncCategories(?int $mainCategoryId, array $categoryIds): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $categoryIds))));
+        if ($mainCategoryId) {
+            $ids = array_values(array_unique([$mainCategoryId, ...$ids]));
+        }
+
+        $this->categories()->sync($ids);
+    }
+
+    /** Main category first, then the others; each with id, name and slug. */
+    public function allCategories(): \Illuminate\Support\Collection
+    {
+        $extra = $this->relationLoaded('categories') ? $this->categories : $this->categories()->get();
+
+        return collect([$this->category])
+            ->merge($extra)
+            ->filter()
+            ->unique('id')
+            ->values();
+    }
+
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class);

@@ -57,25 +57,13 @@ class ChristmasSeason extends Model
             return [];
         }
 
-        $all = Category::query()->active()->get(['id', 'parent_id', 'slug']);
-        $childrenOf = $all->groupBy('parent_id');
-        $byId = $all->keyBy('id');
+        $activeSelected = Category::query()->active()->whereIn('id', $selected)->pluck('id')->all();
 
-        $slugs = [];
-        $queue = $selected;
-        $seen = [];
-        while ($queue !== []) {
-            $id = array_shift($queue);
-            if (isset($seen[$id]) || ! $byId->has($id)) {
-                continue;
-            }
-            $seen[$id] = true;
-            $slugs[] = $byId[$id]->slug;
-            foreach ($childrenOf->get($id, collect()) as $child) {
-                $queue[] = $child->id;
-            }
-        }
-
-        return array_values(array_unique($slugs));
+        return Category::query()
+            ->whereIn('id', Category::idsWithDescendants($activeSelected))
+            ->pluck('slug')
+            ->unique()
+            ->values()
+            ->all();
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Category;
 use App\Models\Product;
 use App\Support\ProductListingPrice;
 use App\Support\ProductMediaPath;
@@ -17,7 +18,7 @@ class ProductApiController extends Controller
      */
     public function index(): JsonResponse
     {
-        $products = Product::with(['category', 'images', 'priceTiers', 'additionalServices', 'variations'])
+        $products = Product::with(['category', 'categories', 'images', 'priceTiers', 'additionalServices', 'variations'])
             ->active()
             ->visibleInCatalog()
             ->orderBy('sort_order')
@@ -39,7 +40,7 @@ class ProductApiController extends Controller
      */
     public function show(string $slug): JsonResponse
     {
-        $base = Product::with(['category', 'images', 'priceTiers', 'variations.images', 'variations.priceTiers', 'customizationFields', 'additionalServices'])
+        $base = Product::with(['category', 'categories', 'images', 'priceTiers', 'variations.images', 'variations.priceTiers', 'customizationFields', 'additionalServices'])
             ->withCount([
                 'reviews as approved_reviews_count' => fn ($q) => $q->where('is_approved', true),
             ])
@@ -62,10 +63,17 @@ class ProductApiController extends Controller
      */
     public function byCategory(string $categorySlug): JsonResponse
     {
-        $products = Product::with(['category', 'images', 'priceTiers', 'additionalServices', 'variations'])
+        // A parent category also lists the products of all its sub-categories.
+        $root = Category::query()->where('slug', $categorySlug)->first();
+        if (! $root) {
+            return response()->json([]);
+        }
+        $categoryIds = Category::idsWithDescendants([$root->id]);
+
+        $products = Product::with(['category', 'categories', 'images', 'priceTiers', 'additionalServices', 'variations'])
             ->active()
             ->visibleInCatalog()
-            ->whereHas('category', fn($q) => $q->where('slug', $categorySlug))
+            ->inCategory(fn ($q) => $q->whereIn('categories.id', $categoryIds))
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get()
@@ -99,9 +107,11 @@ class ProductApiController extends Controller
             });
 
         if ($category !== '' && $category !== 'all') {
-            $query->whereHas('category', function ($builder) use ($category) {
-                $builder->where('slug', $category)->orWhere('name', $category);
-            });
+            $rootIds = Category::query()
+                ->where('slug', $category)->orWhere('name', $category)
+                ->pluck('id')->all();
+            $categoryIds = Category::idsWithDescendants($rootIds);
+            $query->inCategory(fn ($builder) => $builder->whereIn('categories.id', $categoryIds));
         }
 
         $results = $query
@@ -251,6 +261,9 @@ class ProductApiController extends Controller
             'category'     => $p->category?->name ?? '',
             'categorySlug' => $p->category?->slug ?? '',
             'category_id'  => $p->category_id,
+            // Every category the product is listed in, main first.
+            'categorySlugs' => $p->allCategories()->pluck('slug')->values()->all(),
+            'categories'   => $p->allCategories()->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug])->values()->all(),
             'material'     => $p->material,
             'seo_title'    => $p->seo_title,
             'seo_description' => $p->seo_description,

@@ -413,7 +413,7 @@
                                                 <div>
                                                     <label class="block text-xs text-gray-500 uppercase font-semibold mb-1">Image (override)</label>
                                                     <div x-show="variation.has_image" class="mb-2 relative inline-block">
-                                                        <img :src="'/' + variation.image_path" class="w-16 h-16 rounded object-cover border border-gray-300">
+                                                        <img :src="variation.image_url" class="w-16 h-16 rounded object-cover border border-gray-300">
                                                     </div>
                                                     <input type="file" :name="`variations[${vIndex}][image_file]`" accept="image/*" class="w-full text-xs text-gray-600 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-100 file:text-brand-red hover:file:bg-gray-200">
                                                 </div>
@@ -802,14 +802,28 @@
             </div>
 
             <!-- Categories -->
-            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 space-y-3" x-data="categoryManager()">
-                <h2 class="font-semibold text-gray-800 pb-2 border-b border-gray-100">Product Categories</h2>
-                <div class="max-h-48 overflow-y-auto space-y-1 pr-2 custom-scrollbar text-sm">
+            @php
+                $pickerSelected = array_values(array_unique(array_map('intval', (array) old('category_ids', $product->categories->pluck('id')->prepend($product->category_id)->filter()->all()))));
+                $pickerMain = (int) old('category_id', $product->category_id) ?: null;
+            @endphp
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 space-y-3" x-data="categoryManager(@js($pickerSelected), @js($pickerMain))">
+                <h2 class="font-semibold text-gray-800 pb-2 border-b border-gray-100 flex items-center justify-between">
+                    <span>Product Categories</span>
+                    <span class="text-xs font-normal text-gray-500"><span x-text="selected.length"></span> selected</span>
+                </h2>
+                <p class="text-xs text-gray-500">Tick every category this product should show in. The <span class="font-semibold text-brand-red">Main</span> one is used for the product's breadcrumb and SEO; click a pill to change it.</p>
+                <div class="max-h-60 overflow-y-auto space-y-1 pr-2 custom-scrollbar text-sm">
                     <template x-for="cat in categories" :key="cat.id">
-                        <label class="flex items-center gap-2 cursor-pointer p-1 hover:bg-gray-50 rounded">
-                            <input type="radio" :id="'cat_radio_' + cat.id" name="category_id" :value="cat.id" :checked="cat.id == {{ old('category_id', $product->category_id ?? 'null') }}" class="text-brand-red bg-white border-gray-300 focus:ring-brand-red">
-                            <span class="text-gray-700" x-text="cat.name"></span>
-                        </label>
+                        <div class="flex items-center justify-between gap-2 p-1 hover:bg-gray-50 rounded">
+                            <label class="flex min-w-0 flex-1 items-center gap-2 cursor-pointer">
+                                <input type="checkbox" name="category_ids[]" :value="cat.id" :checked="selected.includes(cat.id)" @change="toggle(cat.id, $event.target.checked)" class="rounded text-brand-red bg-white border-gray-300 focus:ring-brand-red">
+                                <span class="truncate text-gray-700" x-text="cat.name"></span>
+                            </label>
+                            <label x-show="selected.includes(cat.id)" class="shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-semibold transition" :class="main === cat.id ? 'bg-brand-red text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'">
+                                <input type="radio" name="category_id" :value="cat.id" :checked="main === cat.id" @change="main = cat.id" class="sr-only">
+                                <span x-text="main === cat.id ? 'Main' : 'Set main'"></span>
+                            </label>
+                        </div>
                     </template>
                 </div>
 
@@ -1018,11 +1032,22 @@
 
 <script>
     document.addEventListener('alpine:init', () => {
-        Alpine.data('categoryManager', () => ({
-            showAddCategory: false, 
-            newCategoryName: '', 
+        Alpine.data('categoryManager', (initialSelected = [], initialMain = null) => ({
+            showAddCategory: false,
+            newCategoryName: '',
             isAdding: false,
             categories: @json($categories),
+            selected: initialSelected.map(Number),
+            main: initialMain ? Number(initialMain) : (initialSelected.length ? Number(initialSelected[0]) : null),
+            toggle(id, on) {
+                if (on) {
+                    if (!this.selected.includes(id)) this.selected.push(id);
+                    if (this.main === null) this.main = id;
+                } else {
+                    this.selected = this.selected.filter((x) => x !== id);
+                    if (this.main === id) this.main = this.selected.length ? this.selected[0] : null;
+                }
+            },
             async addCategory() {
                 if(!this.newCategoryName.trim()) return;
                 this.isAdding = true;
@@ -1035,10 +1060,7 @@
                     const data = await res.json();
                     if(data.id) {
                         this.categories.push(data);
-                        this.$nextTick(() => {
-                            const newRadio = document.getElementById('cat_radio_' + data.id);
-                            if(newRadio) newRadio.checked = true;
-                        });
+                        this.toggle(Number(data.id), true);
                         this.showAddCategory = false;
                         this.newCategoryName = '';
                     }

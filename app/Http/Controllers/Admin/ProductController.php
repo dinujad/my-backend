@@ -36,7 +36,7 @@ class ProductController extends Controller
                         ->orWhereHas('category', fn ($cq) => $cq->where('name', 'like', "%{$search}%"));
                 });
             })
-            ->when($categoryId > 0, fn ($query) => $query->where('category_id', $categoryId))
+            ->when($categoryId > 0, fn ($query) => $query->inCategory(fn ($c) => $c->whereKey($categoryId)))
             ->when($status === 'active', fn ($query) => $query->where('is_active', true))
             ->when($status === 'inactive', fn ($query) => $query->where('is_active', false))
             ->when($homeFlag !== '', function ($query) use ($homeFlag) {
@@ -80,6 +80,7 @@ class ProductController extends Controller
         $data = $request->validated();
 
         unset($data['legacy_slugs']);
+        $categoryIds = $this->takeCategoryIds($data);
 
         if ($data['price_on_request'] ?? false) {
             $data['price'] ??= 0;
@@ -130,6 +131,7 @@ class ProductController extends Controller
         $this->guardSpecialOfferLimit($data['is_special_offer'] ?? false);
 
         $product = Product::create($data);
+        $product->syncCategories($product->category_id, $categoryIds);
 
         if ($request->has('tags')) {
             $product->tags()->sync($request->input('tags'));
@@ -145,7 +147,7 @@ class ProductController extends Controller
 
         $this->syncImages($product, $request);
         $this->syncPriceTiers($product, null, $request->boolean('enable_tier_pricing'), $request->input('price_tiers', []));
-        $this->syncVariations($product, $request->input('variations', []));
+        $this->syncVariations($product, $request->input('variations', []), $request->file('variations', []));
         $this->syncCustomizationFields($product, $request->input('customization_fields', []));
         $this->syncAdditionalServices($product, $request->input('additional_services', []));
 
@@ -158,7 +160,7 @@ class ProductController extends Controller
         $brands = Brand::orderBy('name')->get();
         $tags = Tag::orderBy('name')->get();
 
-        $product->load(['tags', 'variations.attributeValues', 'images', 'priceTiers', 'variations.images', 'variations.priceTiers', 'customizationFields', 'additionalServices']);
+        $product->load(['categories', 'tags', 'variations.attributeValues', 'images', 'priceTiers', 'variations.images', 'variations.priceTiers', 'customizationFields', 'additionalServices']);
 
         $customizationFieldsForJs = $product->customizationFields
             ->map(function ($field) {
@@ -206,6 +208,7 @@ class ProductController extends Controller
             'attributes' => $v->attributes ?? [],
             'has_image' => $v->images->count() > 0,
             'image_path' => $v->images->count() > 0 ? $v->images->first()->file_path : null,
+            'image_url' => $v->images->count() > 0 ? ProductMediaPath::publicUrl($v->images->first()->file_path) : null,
             'enable_tier_pricing' => $v->priceTiers->count() > 0,
             'price_tiers' => $v->priceTiers->toArray(),
         ])->toArray());
@@ -253,6 +256,7 @@ class ProductController extends Controller
         $data = $request->validated();
 
         unset($data['legacy_slugs']);
+        $categoryIds = $this->takeCategoryIds($data);
 
         if (($data['price_on_request'] ?? $product->price_on_request) && ! isset($data['price'])) {
             unset($data['price']);
@@ -318,6 +322,7 @@ class ProductController extends Controller
         ]);
 
         $product->update($data);
+        $product->syncCategories($product->category_id, $categoryIds);
 
         \Log::info('ProductController@update after save', [
             'product_id'             => $product->id,
@@ -340,7 +345,7 @@ class ProductController extends Controller
 
         $this->syncImages($product, $request);
         $this->syncPriceTiers($product, null, $request->boolean('enable_tier_pricing'), $request->input('price_tiers', []));
-        $this->syncVariations($product, $request->input('variations', []));
+        $this->syncVariations($product, $request->input('variations', []), $request->file('variations', []));
         $this->syncCustomizationFields($product, $request->input('customization_fields', []));
         $this->syncAdditionalServices($product, $request->input('additional_services', []));
 
@@ -358,6 +363,24 @@ class ProductController extends Controller
         $product->delete();
 
         return redirect()->route('admin.products.index')->with('success', 'Product deleted successfully.');
+    }
+
+    /**
+     * Pulls the ticked categories out of the validated data (they are not a products
+     * column) and makes sure category_id, the main category, is one of them.
+     *
+     * @return int[]
+     */
+    private function takeCategoryIds(array &$data): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $data['category_ids'] ?? [])));
+        unset($data['category_ids']);
+
+        if (empty($data['category_id']) && $ids !== []) {
+            $data['category_id'] = $ids[0];
+        }
+
+        return $ids;
     }
 
     private function syncImages(Product $product, $request)
@@ -438,7 +461,11 @@ class ProductController extends Controller
         }
     }
 
-    private function syncVariations(Product $product, array $variationsData)
+    /**
+     * @param  array  $variationFiles  $request->file('variations'): uploads are not part of input(), so
+     *                                 each variation's image_file comes from here, by the same index.
+     */
+    private function syncVariations(Product $product, array $variationsData, array $variationFiles = [])
     {
         if ($product->product_type !== 'variable') {
             $variations = $product->variations()->get();
@@ -453,7 +480,8 @@ class ProductController extends Controller
 
         $existingIds = [];
 
-        foreach ($variationsData as $varData) {
+        foreach ($variationsData as $index => $varData) {
+            $imageFile = $variationFiles[$index]['image_file'] ?? null;
             $rawId = $varData['id'] ?? null;
             $variationId = is_numeric($rawId) ? (int) $rawId : null;
 
@@ -478,8 +506,8 @@ class ProductController extends Controller
             $varTierEnabled = filter_var($varData['enable_tier_pricing'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $this->syncPriceTiers($product, $variation->id, $varTierEnabled, $varData['price_tiers'] ?? []);
             
-            if(isset($varData['image_file']) && $varData['image_file'] instanceof \Illuminate\Http\UploadedFile) {
-                $path = ProductMediaPath::storeUpload($varData['image_file'], 'products/variations');
+            if ($imageFile instanceof \Illuminate\Http\UploadedFile) {
+                $path = ProductMediaPath::storeUpload($imageFile, 'products/variations');
                 foreach ($variation->images as $img) {
                      ProductMediaPath::deleteUpload($img->file_path);
                      $img->delete();
