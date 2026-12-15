@@ -142,6 +142,41 @@ class ProductApiController extends Controller
         return response()->json($results);
     }
 
+    /**
+     * Resolves attributes_config[*].option_images (value => "main" | gallery image id) to URLs.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function optionImages(Product $p, string $mainImage, callable $formatImagePath): array
+    {
+        $config = is_array($p->attributes_config) ? $p->attributes_config : [];
+        $gallery = $p->relationLoaded('images')
+            ? $p->images->whereNull('product_variation_id')->keyBy('id')
+            : collect();
+
+        $out = [];
+        foreach ($config as $attr) {
+            $name = is_array($attr) ? trim((string) ($attr['name'] ?? '')) : '';
+            $map = is_array($attr) ? ($attr['option_images'] ?? null) : null;
+            if ($name === '' || ! is_array($map)) {
+                continue;
+            }
+            foreach ($map as $value => $ref) {
+                $url = null;
+                if ($ref === 'main') {
+                    $url = $mainImage !== '' ? $mainImage : null;
+                } elseif (is_numeric($ref) && $gallery->has((int) $ref) && filled($gallery[(int) $ref]->file_path)) {
+                    $url = $formatImagePath($gallery[(int) $ref]->file_path);
+                }
+                if ($url) {
+                    $out[$name][(string) $value] = $url;
+                }
+            }
+        }
+
+        return $out;
+    }
+
     private function format(Product $p): array
     {
         $listing = ProductListingPrice::resolve($p);
@@ -268,6 +303,9 @@ class ProductApiController extends Controller
             'seo_title'    => $p->seo_title,
             'seo_description' => $p->seo_description,
             'attributes_config' => $p->attributes_config,
+            // { "Model": { "Model 1 - ...": "<photo url>" } } — the photo the gallery jumps to
+            // when that option is chosen (admin picks it from the product's own photos).
+            'option_images' => (object) $this->optionImages($p, $mainImage, $formatImagePath),
             'page_settings' => $p->page_settings,
             'customization_settings' => $priceOnRequest && $p->customization_settings !== null
                 ? array_diff_key($p->customization_settings, ['flat_fee' => true])

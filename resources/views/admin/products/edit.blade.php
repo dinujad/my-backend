@@ -314,6 +314,35 @@
                                                     <textarea x-model="attr.valuesStr" rows="2" class="w-full border border-gray-200 rounded px-2 py-1.5 text-sm focus:border-brand-red outline-none" placeholder="e.g. Small | Medium | Large"></textarea>
                                                 </div>
                                             </div>
+                                            <!-- Option photos: the product page jumps to this photo when the value is chosen -->
+                                            <div x-show="attr.used_for_variations && attributeValues(attr).length > 0" class="border-t border-gray-100 bg-white px-4 pb-4 pt-3">
+                                                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                                    <div>
+                                                        <p class="text-xs font-semibold uppercase text-gray-500"><i class="bi bi-images text-brand-red"></i> Option photos <span class="font-normal normal-case text-gray-400">(optional)</span></p>
+                                                        <p class="text-xs text-gray-400">Pick the photo the product page shows when a customer chooses each value. A variation's own "Image (override)" still wins.</p>
+                                                    </div>
+                                                    <div class="flex gap-2" x-show="photoChoices.length > 0">
+                                                        <button type="button" @click="matchPhotosInOrder(attr)" class="rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100">Match in order</button>
+                                                        <button type="button" @click="attr.option_images = {}" class="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-500 hover:bg-gray-50">Clear</button>
+                                                    </div>
+                                                </div>
+                                                <p x-show="photoChoices.length === 0" class="text-xs text-gray-500">Upload the product's photos and save first, then choose a photo for each value here.</p>
+                                                <div x-show="photoChoices.length > 0" class="space-y-2">
+                                                    <template x-for="value in attributeValues(attr)" :key="value">
+                                                        <div class="flex flex-col gap-1.5 rounded-md border border-gray-100 p-2 sm:flex-row sm:items-center">
+                                                            <span class="w-full shrink-0 truncate text-xs font-medium text-gray-700 sm:w-56" x-text="value" :title="value"></span>
+                                                            <div class="flex flex-wrap gap-1.5">
+                                                                <button type="button" @click="setOptionPhoto(attr, value, null)" class="flex h-11 w-11 items-center justify-center rounded border-2 text-[10px] text-gray-400" :class="!(attr.option_images || {})[value] ? 'border-brand-red bg-red-50 text-brand-red' : 'border-gray-200 hover:border-gray-300'" title="No photo">None</button>
+                                                                <template x-for="photo in photoChoices" :key="photo.key">
+                                                                    <button type="button" @click="setOptionPhoto(attr, value, photo.key)" class="relative h-11 w-11 overflow-hidden rounded border-2 bg-gray-50" :class="(attr.option_images || {})[value] === photo.key ? 'border-brand-red ring-2 ring-brand-red/20' : 'border-gray-200 hover:border-gray-300'" :title="photo.label">
+                                                                        <img :src="photo.url" class="h-full w-full object-cover" alt="">
+                                                                    </button>
+                                                                </template>
+                                                            </div>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </div>
                                         </div>
                                     </template>
                                     
@@ -1130,11 +1159,32 @@
                     }
                 }
                 const flag = row.used_for_variations;
+                const optionImages = row.option_images && typeof row.option_images === 'object' && !Array.isArray(row.option_images)
+                    ? { ...row.option_images }
+                    : {};
                 return {
                     name: row.name == null ? '' : String(row.name),
                     valuesStr,
                     used_for_variations: flag === true || flag === 1 || flag === '1' || flag === 'true',
+                    option_images: optionImages,
                 };
+            },
+
+            // Option photos: value => "main" | gallery image id (as string)
+            photoChoices: @json($optionPhotoChoicesForJs),
+
+            setOptionPhoto(attr, value, key) {
+                const next = { ...(attr.option_images || {}) };
+                if (key) next[value] = key; else delete next[value];
+                attr.option_images = next;
+            },
+
+            matchPhotosInOrder(attr) {
+                const next = {};
+                this.attributeValues(attr).forEach((value, i) => {
+                    if (this.photoChoices[i]) next[value] = this.photoChoices[i].key;
+                });
+                attr.option_images = next;
             },
 
             attributeValues(attr) {
@@ -1174,7 +1224,7 @@
                     return;
                 }
                 if (!this.attributes.find(a => a.name === name)) {
-                    this.attributes.push({ name: name, valuesStr: '', used_for_variations: false });
+                    this.attributes.push({ name: name, valuesStr: '', used_for_variations: false, option_images: {} });
                 }
                 this.newAttributeName = '';
                 this.customAttributeName = '';

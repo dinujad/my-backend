@@ -214,6 +214,19 @@ class ProductController extends Controller
         ])->toArray());
 
         // Pre-encode gallery images — include web_url so R2/S3/local all render correctly in Blade.
+        // Photos an option value (e.g. "Model 3") can point at: main image + gallery, in gallery order.
+        $optionPhotoChoicesForJs = collect($product->image ? [[
+            'key' => 'main',
+            'url' => ProductMediaPath::publicUrl($product->image),
+        ]] : [])->merge(
+            $product->images->whereNull('product_variation_id')->sortBy('sort_order')->values()
+                ->filter(fn ($img) => filled($img->file_path))
+                ->map(fn ($img) => [
+                    'key' => (string) $img->id,
+                    'url' => ProductMediaPath::publicUrl($img->file_path),
+                ])
+        )->values()->map(fn ($c, $i) => $c + ['label' => 'Photo '.($i + 1)])->all();
+
         $existingGalleryImagesForJs = $product->images
             ->whereNull('product_variation_id')
             ->values()
@@ -247,6 +260,7 @@ class ProductController extends Controller
             'customizationSettingsForJs',
             'variationsForJs',
             'existingGalleryImagesForJs',
+            'optionPhotoChoicesForJs',
             'additionalServicesForJs',
         ));
     }
