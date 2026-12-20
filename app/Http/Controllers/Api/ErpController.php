@@ -242,6 +242,7 @@ class ErpController extends Controller
             'customer_notes' => $quoteRequest->customer_notes,
             'admin_notes' => $quoteRequest->admin_notes,
             'items' => $quoteRequest->items->map(fn ($item) => [
+                'product_id' => $item->product_id,
                 'name' => $item->product_name,
                 'sku' => $item->product_sku,
                 'image' => $item->product_image ? ProductMediaPath::publicUrl($item->product_image) : null,

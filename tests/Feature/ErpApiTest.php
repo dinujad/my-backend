@@ -172,7 +172,7 @@ class ErpApiTest extends TestCase
         $quote->items()->create(['product_name' => 'Banner', 'quantity' => 3, 'variation_attributes' => ['Size' => '6x4']]);
 
         $this->erp('GET', '/quotes')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('counts.open', 1)->assertJsonPath('data.0.deadline', '2030-01-02');
-        $this->erp('GET', "/quotes/{$quote->id}")->assertOk()->assertJsonPath('items.0.options.0.value', '6x4')->assertJsonPath('quotation', null);
+        $this->erp('GET', "/quotes/{$quote->id}")->assertOk()->assertJsonPath('items.0.options.0.value', '6x4')->assertJsonPath('quotation', null)->assertJsonPath('items.0.product_id', null);
         $this->erp('POST', "/quotes/{$quote->id}/status", ['status' => 'reviewing', 'note' => 'Called', 'by' => 'Kamal'])
             ->assertOk()->assertJsonPath('status', 'reviewing');
         $this->assertSame('ERP (Kamal): Called', DB::table('quote_request_status_logs')->latest('id')->value('note'));
