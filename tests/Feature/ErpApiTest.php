@@ -142,6 +142,30 @@ class ErpApiTest extends TestCase
         $this->erp('GET', '/orders/999')->assertStatus(404);
     }
 
+    public function test_sales_are_the_orders_that_bring_money(): void
+    {
+        $paid = $this->order('PW1', 'processing', 'paid');
+        $cod = $this->order('PW2', 'shipped', 'unpaid', 'cod');
+        $this->order('PW3', 'pending', 'unpaid');            // abandoned checkout
+        $this->order('PW4', 'cancelled', 'paid');
+        $this->order('PW5', 'delivered', 'refunded');
+        $old = $this->order('PW6', 'delivered', 'paid');
+        $old->created_at = now()->subDays(40);
+        $old->save();
+        $from = now()->subDays(10)->toIso8601String();
+
+        $list = $this->erp('GET', '/sales?from='.urlencode($from))->assertOk()->json('sales');
+        $this->assertSame([$paid->id, $cod->id], array_column($list, 'id'));
+        $this->assertSame((string) $paid->fresh()->updated_at->timestamp, $list[0]['version']);
+        $this->erp('GET', '/sales')->assertStatus(422);
+
+        $details = $this->erp('GET', '/sales/details?ids[]='.$paid->id.'&ids[]='.$cod->id)->assertOk()->json('sales');
+        $this->assertNotNull($details[0]['paid_at']);
+        $this->assertNull($details[1]['paid_at']);
+        $this->assertSame('cod', $details[1]['method']);
+        $this->assertEquals(1000, $details[0]['items'][0]['total']);
+    }
+
     public function test_quote_requests_can_be_listed_opened_and_changed(): void
     {
         $quote = QuoteRequest::create(['request_number' => 'QR-1', 'customer_name' => 'A', 'email' => 'a@x.test', 'phone' => '1', 'status' => 'new', 'deadline' => '2030-01-02']);

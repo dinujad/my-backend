@@ -176,6 +176,8 @@ Route::middleware(\App\Http\Middleware\ErpTokenMiddleware::class)->prefix('v1/er
     Route::get('/orders', 'orderIndex');
     Route::get('/orders/{order}', 'orderShow')->whereNumber('order');
     Route::post('/orders/{order}/status', 'orderStatus')->whereNumber('order');
+    Route::get('/sales', 'saleIndex');
+    Route::get('/sales/details', 'saleShow');
     Route::get('/quotes', 'quoteIndex');
     Route::get('/quotes/{quoteRequest}', 'quoteShow')->whereNumber('quoteRequest');
     Route::post('/quotes/{quoteRequest}/status', 'quoteStatus')->whereNumber('quoteRequest');

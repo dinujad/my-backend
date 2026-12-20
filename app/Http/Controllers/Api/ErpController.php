@@ -100,8 +100,7 @@ class ErpController extends Controller
 
         return response()->json($this->orderRow($order) + [
             'email' => $address['email'] ?? $order->customer?->email,
-            'address' => collect(['line1', 'line2', 'address', 'city', 'district', 'postal_code'])
-                ->map(fn ($key) => $address[$key] ?? null)->filter()->implode(', '),
+            'address' => $this->address($order),
             'notes' => $order->notes,
             'subtotal' => (float) $order->subtotal,
             'discount' => (float) $order->discount_amount,
@@ -146,6 +145,56 @@ class ErpController extends Controller
         }
 
         return $this->orderShow($order->fresh());
+    }
+
+    /**
+     * Every order since $from that counts as a sale, with when it last changed. The ERP compares this with what it
+     * has: new and changed ones are read with saleShow, and ones that are missing here were cancelled or refunded.
+     */
+    public function saleIndex(Request $request): JsonResponse
+    {
+        $data = $request->validate(['from' => 'required|date']);
+        $from = \Illuminate\Support\Carbon::parse($data['from'])->setTimezone(config('app.timezone'));
+
+        return response()->json([
+            'sales' => Order::where('created_at', '>=', $from)
+                ->where('status', '!=', 'cancelled')->where('payment_status', '!=', 'refunded')
+                // Paid, or accepted by staff (Cash on Delivery). Abandoned checkouts are neither.
+                ->where(fn ($q) => $q->where('payment_status', 'paid')->orWhereIn('status', ['processing', 'shipped', 'delivered', 'completed']))
+                ->orderBy('id')->get(['id', 'updated_at'])
+                ->map(fn (Order $o) => ['id' => $o->id, 'version' => (string) $o->updated_at?->timestamp]),
+        ]);
+    }
+
+    public function saleShow(Request $request): JsonResponse
+    {
+        $data = $request->validate(['ids' => 'required|array|max:50', 'ids.*' => 'integer']);
+
+        return response()->json([
+            'sales' => Order::with(['customer', 'items', 'payments'])->whereIn('id', $data['ids'])->get()->map(function (Order $order) {
+                $address = $order->shipping_address ?? [];
+                $paid = $order->payments->where('status', 'completed')->sortByDesc('id')->first();
+
+                return $this->orderRow($order) + [
+                    'version' => (string) $order->updated_at?->timestamp,
+                    'email' => $address['email'] ?? $order->customer?->email,
+                    'address' => $this->address($order),
+                    'subtotal' => (float) $order->subtotal,
+                    'discount' => (float) $order->discount_amount,
+                    'shipping_cost' => (float) $order->shipping_cost,
+                    'method' => $order->paymentMethodCode(),
+                    'payment_ref' => $paid?->transaction_id ?: $paid?->gateway_payment_id,
+                    'paid_at' => $order->payment_status === 'paid' ? ($paid?->updated_at ?? $order->updated_at)?->toIso8601String() : null,
+                    'items' => $order->items->map(fn ($item) => [
+                        'product_id' => $item->product_id,
+                        'name' => $item->product_name,
+                        'quantity' => (int) $item->quantity,
+                        'total' => (float) $item->total_price,
+                        'options' => $this->options($item->customizations),
+                    ]),
+                ];
+            }),
+        ]);
     }
 
     public function quoteIndex(Request $request): JsonResponse
@@ -241,6 +290,14 @@ class ErpController extends Controller
             'all' => $query,
             default => $query->where('status', $tab),
         };
+    }
+
+    private function address(Order $order): string
+    {
+        $address = $order->shipping_address ?? [];
+
+        return collect(['line1', 'line2', 'address', 'city', 'district', 'postal_code'])
+            ->map(fn ($key) => $address[$key] ?? null)->filter()->implode(', ');
     }
 
     private function orderRow(Order $order): array
