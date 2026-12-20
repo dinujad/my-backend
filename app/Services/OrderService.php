@@ -44,6 +44,59 @@ class OrderService
         return $order;
     }
 
+    /**
+     * Save the status and payment chosen by staff, here or in the ERP. The customer is told on WhatsApp.
+     *
+     * @param  array{status: string, payment_status: string, shipping_method?: ?string, tracking_number?: ?string}  $data
+     */
+    public function saveFromAdmin(Order $order, array $data): void
+    {
+        $oldStatus = $order->status;
+        $oldPaymentStatus = $order->payment_status;
+
+        $statusChangedToShipped = ($data['status'] === 'shipped' && $oldStatus !== 'shipped');
+        $statusChanged = ($data['status'] !== $oldStatus);
+        $paymentStatusChanged = ($data['payment_status'] !== $oldPaymentStatus);
+
+        $order->update([
+            'status' => $data['status'],
+            'payment_status' => $data['payment_status']
+        ]);
+
+        if ($data['status'] === 'shipped') {
+            $order->shipments()->updateOrCreate(
+                ['order_id' => $order->id],
+                [
+                    'shipping_method' => $data['shipping_method'] ?? 'Courier',
+                    'tracking_number' => $data['tracking_number'] ?? null,
+                    'shipped_at' => now(),
+                ]
+            );
+
+            if ($statusChangedToShipped) {
+                try {
+                    app(\App\Services\WhatsAppService::class)->sendOrderShipped($order);
+                } catch (\Exception $e) {
+                    \Illuminate\Support\Facades\Log::error("WhatsApp shipment notification failed: " . $e->getMessage());
+                }
+            }
+        } elseif ($statusChanged) {
+            try {
+                app(\App\Services\WhatsAppService::class)->sendOrderStatusUpdate($order, $data['status']);
+            } catch (\Exception $e) {
+                \Illuminate\Support\Facades\Log::error("WhatsApp status notification failed: " . $e->getMessage());
+            }
+        }
+
+        if ($paymentStatusChanged) {
+            try {
+                app(\App\Services\WhatsAppService::class)->sendPaymentStatusUpdate($order, $data['payment_status']);
+            } catch (\Exception $e) {
+                \Illuminate\Support\Facades\Log::error("WhatsApp payment status notification failed: " . $e->getMessage());
+            }
+        }
+    }
+
     public function addShipment(Order $order, array $data): Order
     {
         $order->shipments()->create([

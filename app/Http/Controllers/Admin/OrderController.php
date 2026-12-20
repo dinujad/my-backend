@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
+use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -86,7 +87,7 @@ class OrderController extends Controller
         return redirect()->route('admin.orders.show', $order)->with('success', 'Order created successfully.');
     }
 
-    public function updateStatus(Request $request, Order $order): RedirectResponse
+    public function updateStatus(Request $request, Order $order, OrderService $orders): RedirectResponse
     {
         $data = $request->validate([
             'status' => 'required|in:pending,processing,shipped,delivered,cancelled',
@@ -95,50 +96,7 @@ class OrderController extends Controller
             'tracking_number' => 'nullable|string|max:255',
         ]);
 
-        $oldStatus = $order->status;
-        $oldPaymentStatus = $order->payment_status;
-
-        $statusChangedToShipped = ($data['status'] === 'shipped' && $oldStatus !== 'shipped');
-        $statusChanged = ($data['status'] !== $oldStatus);
-        $paymentStatusChanged = ($data['payment_status'] !== $oldPaymentStatus);
-
-        $order->update([
-            'status' => $data['status'],
-            'payment_status' => $data['payment_status']
-        ]);
-
-        if ($data['status'] === 'shipped') {
-            $order->shipments()->updateOrCreate(
-                ['order_id' => $order->id],
-                [
-                    'shipping_method' => $data['shipping_method'] ?? 'Courier',
-                    'tracking_number' => $data['tracking_number'] ?? null,
-                    'shipped_at' => now(),
-                ]
-            );
-
-            if ($statusChangedToShipped) {
-                try {
-                    app(\App\Services\WhatsAppService::class)->sendOrderShipped($order);
-                } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::error("WhatsApp shipment notification failed: " . $e->getMessage());
-                }
-            }
-        } elseif ($statusChanged) {
-            try {
-                app(\App\Services\WhatsAppService::class)->sendOrderStatusUpdate($order, $data['status']);
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error("WhatsApp status notification failed: " . $e->getMessage());
-            }
-        }
-
-        if ($paymentStatusChanged) {
-            try {
-                app(\App\Services\WhatsAppService::class)->sendPaymentStatusUpdate($order, $data['payment_status']);
-            } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error("WhatsApp payment status notification failed: " . $e->getMessage());
-            }
-        }
+        $orders->saveFromAdmin($order, $data);
 
         return back()->with('success', 'Order status updated.');
     }

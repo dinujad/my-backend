@@ -165,3 +165,18 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\ChatStaffMiddleware::cla
     Route::post('/{id}/transfer', [\App\Http\Controllers\Api\AdminLiveChatController::class, 'transfer']);
     Route::post('/{id}/close', [\App\Http\Controllers\Api\AdminLiveChatController::class, 'processClose']);
 });
+
+/*
+|--------------------------------------------------------------------------
+| PrintWorks ERP (server to server, shared token)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(\App\Http\Middleware\ErpTokenMiddleware::class)->prefix('v1/erp')->controller(\App\Http\Controllers\Api\ErpController::class)->group(function () {
+    Route::get('/summary', 'summary');
+    Route::get('/orders', 'orderIndex');
+    Route::get('/orders/{order}', 'orderShow')->whereNumber('order');
+    Route::post('/orders/{order}/status', 'orderStatus')->whereNumber('order');
+    Route::get('/quotes', 'quoteIndex');
+    Route::get('/quotes/{quoteRequest}', 'quoteShow')->whereNumber('quoteRequest');
+    Route::post('/quotes/{quoteRequest}/status', 'quoteStatus')->whereNumber('quoteRequest');
+});
