@@ -118,20 +118,12 @@ class CheckoutService
                     ]);
                 }
 
-                $unitPrice = (float) $product->price;
                 $variationId = $itemData['product_variation_id'] ?? $itemData['variation_id'] ?? null;
-                if ($variationId) {
-                    $variation = ProductVariation::query()
-                        ->where('id', $variationId)
-                        ->where('product_id', $product->id)
-                        ->first();
-                    if ($variation) {
-                        $sale = $variation?->sale_price;
-                        $unitPrice = (float) (($sale !== null && $sale !== '' && (float) $sale > 0)
-                            ? $sale
-                            : $variation?->price);
-                    }
-                }
+                $variation = $variationId
+                    ? ProductVariation::query()->where('id', $variationId)->where('product_id', $product->id)->first()
+                    : null;
+                $qty = max(1, intval($itemData['quantity'] ?? 1));
+                $unitPrice = $this->unitPrice($product, $variation, $qty);
 
                 if ($unitPrice <= 0) {
                     $submitted = (float) ($itemData['unit_price'] ?? $itemData['price'] ?? 0);
@@ -158,7 +150,6 @@ class CheckoutService
                 if (empty($servicesList)) {
                     $perItemServices = $additionalServicesFee;
                 }
-                $qty = intval($itemData['quantity'] ?? 1);
                 $totalItemPrice = ($unitPrice + $customizationFee + $perItemServices) * $qty + $perOrderServices;
                 $subtotal += $totalItemPrice;
 
@@ -262,5 +253,33 @@ class CheckoutService
 
             return $order;
         });
+    }
+
+    /**
+     * The price of one item, the same as the product page shows: the sale price, or for a quantity in volume pricing
+     * the price of that tier (the tier with the highest minimum the quantity reaches). A variation with its own tiers
+     * uses those, else the tiers of the product.
+     */
+    public function unitPrice(Product $product, ?ProductVariation $variation, int $qty): float
+    {
+        if ($variation) {
+            $sale = (float) $variation->sale_price;
+            $base = $sale > 0 ? $sale : (float) $variation->price;
+        } else {
+            $base = (float) $product->price;
+            $compare = (float) $product->compare_price; // the sale price, shown when lower
+            if ($compare > 0 && $compare < $base) {
+                $base = $compare;
+            }
+        }
+
+        $tiers = $variation ? $variation->priceTiers()->get() : collect();
+        if ($tiers->isEmpty()) {
+            $tiers = $product->priceTiers()->whereNull('product_variation_id')->get();
+        }
+        $tier = $tiers->filter(fn ($t) => $qty >= (int) $t->min_qty && (float) $t->unit_price > 0)
+            ->sortByDesc('min_qty')->first();
+
+        return $tier ? (float) $tier->unit_price : $base;
     }
 }
