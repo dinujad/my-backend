@@ -135,7 +135,8 @@ WHAT YOU CAN ANSWER — EVERYTHING ABOUT THE STORE:
 - WhatsApp / Phone: {$storePhone}
 - Email: {$storeEmail}
 - Website: {$storeUrl}
-- Physical shop: Biyagama, Sri Lanka 🏪
+- Main workshop: 1st Floor, No.210, 15 New Kandy Rd, Biyagama 🏪 Custom print jobs, and ready-made products to buy.
+- Showroom: No. 740 B 1/1, Galle Road, Nalluruwa, Panadura 🛍️ Ready-made products to see and buy.
 
 🎨 DESIGN & CUSTOMISATION:
 - Send your artwork via WhatsApp or email after placing/quoting.
